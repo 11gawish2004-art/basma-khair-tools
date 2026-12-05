@@ -1,0 +1,41 @@
+# Builds the tools site from deploy/payload.tgz.b64 and publishes it to the gh-pages branch.
+name: deploy-pages
+on:
+  push:
+    branches: [main]
+    paths: ['deploy/payload.tgz.b64', '.github/workflows/deploy.yml']
+  workflow_dispatch:
+permissions:
+  contents: write
+concurrency:
+  group: deploy-pages
+  cancel-in-progress: true
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - name: Unpack source
+        run: |
+          mkdir /tmp/site
+          base64 -d deploy/payload.tgz.b64 | tar xz -C /tmp/site
+      - name: Build
+        working-directory: /tmp/site
+        run: |
+          npm ci
+          mkdir -p public/pdfjs
+          for d in cmaps iccs standard_fonts wasm; do cp -r node_modules/pdfjs-dist/$d public/pdfjs/$d; done
+          GH_PAGES=1 npx vite build
+          touch dist/.nojekyll
+      - name: Publish to gh-pages
+        working-directory: /tmp/site/dist
+        run: |
+          git init -q -b gh-pages
+          git config user.name "github-actions"
+          git config user.email "actions@users.noreply.github.com"
+          git add -A
+          git commit -qm "deploy from ${GITHUB_SHA::7}"
+          git push -f "https://x-access-token:${{ secrets.GITHUB_TOKEN }}@github.com/${{ github.repository }}.git" gh-pages
