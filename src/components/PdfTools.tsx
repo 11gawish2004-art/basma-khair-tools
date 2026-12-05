@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import JSZip from 'jszip';
-import { Card, Dropzone, Field, Note } from './ui';
+import { Card, Dropzone, Field, Note, Steps, Thumb, Zoom } from './ui';
 import {
   addPageNumbers, addTextLayer, addWatermark, deletePages, download, extractPages, fmtSize, imagesToPdf,
   mergePdfs, pageCount, parseRanges, pdfToImages, readFile, renderPageToCanvas, reorderPages, rotatePages,
@@ -24,8 +24,8 @@ const TOOLS: { id: Tool; label: string }[] = [
   { id: 'pdf2img', label: 'PDF إلى صور' },
 ];
 
-export default function PdfTools() {
-  const [tool, setTool] = useState<Tool>('merge');
+export default function PdfTools({ initialTool, onToolChange }: { initialTool?: string; onToolChange?: (id: string) => void }) {
+  const [tool, setTool] = useState<Tool>((initialTool as Tool) || 'merge');
   const [busy, setBusy] = useState(false);
   const [msg, setMsg] = useState<{ kind: 'ok' | 'warn' | 'err'; text: string } | null>(null);
 
@@ -39,10 +39,10 @@ export default function PdfTools() {
   const [thumbs, setThumbs] = useState<string[]>([]);
 
   // merge state
-  const [mergeList, setMergeList] = useState<{ name: string; bytes: Bytes }[]>([]);
+  const [mergeList, setMergeList] = useState<{ name: string; bytes: Bytes; thumb?: string }[]>([]);
 
   // images -> pdf
-  const [imgs, setImgs] = useState<{ name: string; bytes: Bytes; type: string }[]>([]);
+  const [imgs, setImgs] = useState<{ name: string; bytes: Bytes; type: string; file: File }[]>([]);
   const [pageSize, setPageSize] = useState<'fit' | 'a4'>('fit');
   const [margin, setMargin] = useState(18);
 
@@ -62,7 +62,7 @@ export default function PdfTools() {
   const [txtY, setTxtY] = useState(60);
   const [txtSize, setTxtSize] = useState(14);
   const [txtColor, setTxtColor] = useState('#111111');
-  const [stamp, setStamp] = useState<{ bytes: Bytes; type: string } | null>(null);
+  const [stamp, setStamp] = useState<{ bytes: Bytes; type: string; file: File } | null>(null);
   const [stampWidth, setStampWidth] = useState(140);
   const [stampPage, setStampPage] = useState(1);
   const [stampX, setStampX] = useState(60);
@@ -89,12 +89,12 @@ export default function PdfTools() {
       const b = await readFile(f);
       const n = await pageCount(b);
       setBytes(b); setName(f.name); setTotal(n); setRange(n ? '1' : ''); setOrder(Array.from({ length: n }, (_, i) => i + 1));
-      const list: string[] = [];
-      for (let i = 1; i <= Math.min(n, 8); i++) {
-        const c = await renderPageToCanvas(b, i, 0.5);
-        list.push(c.toDataURL('image/jpeg', 0.7));
+      setThumbs([]);
+      for (let i = 1; i <= n; i++) {
+        const c = await renderPageToCanvas(b, i, 0.45);
+        const url = c.toDataURL('image/jpeg', 0.7);
+        setThumbs((prev) => [...prev, url]);
       }
-      setThumbs(list);
       setMsg({ kind: 'ok', text: `تم تحميل «${f.name}» — ${n} صفحة، ${fmtSize(f.size)}` });
     } catch {
       setMsg({ kind: 'err', text: 'تعذّر قراءة الملف. تأكد أنه PDF سليم وغير محمي بكلمة مرور.' });
@@ -122,18 +122,27 @@ export default function PdfTools() {
       <div className="card" style={{ paddingBottom: 12 }}>
         <div className="row" style={{ gap: 6 }}>
           {TOOLS.map((t) => (
-            <button key={t.id} className={'chip' + (tool === t.id ? ' on' : '')} onClick={() => setTool(t.id)}>{t.label}</button>
+            <button key={t.id} className={'chip' + (tool === t.id ? ' on' : '')} onClick={() => { setTool(t.id); onToolChange?.(t.id); }}>{t.label}</button>
           ))}
         </div>
       </div>
 
+      <Steps current={bytes ? 2 : 1} />
       {msg && <Note kind={msg.kind}>{msg.text}</Note>}
 
       {(tool === 'merge') && (
         <Card title="دمج عدة ملفات PDF في ملف واحد" hint="الملفات تُدمج بنفس الترتيب الظاهر بالأسفل. استخدم الأسهم لتغيير الترتيب.">
           <Dropzone accept=".pdf,application/pdf" multiple title="اختر ملفات PDF" onFiles={async (fs) => {
-            const list: { name: string; bytes: Bytes }[] = [];
-            for (const f of fs) list.push({ name: f.name, bytes: await readFile(f) });
+            const list: { name: string; bytes: Bytes; thumb?: string }[] = [];
+            for (const f of fs) {
+              const bytes = await readFile(f);
+              let thumb: string | undefined;
+              try {
+                const c = await renderPageToCanvas(bytes, 1, 0.35);
+                thumb = c.toDataURL('image/jpeg', 0.7);
+              } catch { /* preview only */ }
+              list.push({ name: f.name, bytes, thumb });
+            }
             setMergeList((p) => [...p, ...list]);
           }} />
           {mergeList.length > 0 && (
@@ -141,6 +150,7 @@ export default function PdfTools() {
               {mergeList.map((m, i) => (
                 <li key={i}>
                   <span className="n">{i + 1}</span>
+                  {m.thumb && <Zoom src={m.thumb} alt={m.name} className="mini" />}
                   <span className="nm">{m.name}</span>
                   <button title="أعلى" onClick={() => setMergeList((p) => { if (i === 0) return p; const c = [...p]; [c[i - 1], c[i]] = [c[i], c[i - 1]]; return c; })}>↑</button>
                   <button title="أسفل" onClick={() => setMergeList((p) => { if (i === p.length - 1) return p; const c = [...p]; [c[i + 1], c[i]] = [c[i], c[i + 1]]; return c; })}>↓</button>
@@ -171,16 +181,20 @@ export default function PdfTools() {
                 <span className="pill">{fmtSize(bytes.length)}</span>
               </div>
               {thumbs.length > 0 && (
-                <div className="thumbs">
-                  {thumbs.map((t, i) => (
-                    <div className="thumb" key={i}>
-                      <img src={t} alt={`صفحة ${i + 1}`} />
-                      <div className="lbl">{i + 1}</div>
-                    </div>
-                  ))}
-                </div>
+                <>
+                  <div className="thumbs">
+                    {thumbs.map((t, i) => (
+                      <div className="thumb" key={i}>
+                        <Zoom src={t} alt={`صفحة ${i + 1}`} />
+                        <div className="lbl">{i + 1}</div>
+                      </div>
+                    ))}
+                  </div>
+                  <p className="muted" style={{ marginTop: 6 }}>
+                    معاينة {thumbs.length} من {total} صفحة — اضغط أي صورة لعرضها كاملة.
+                  </p>
+                </>
               )}
-              {total > 8 && <p className="muted" style={{ marginTop: 6 }}>معاينة أول 8 صفحات فقط.</p>}
             </>
           )}
         </Card>
@@ -298,7 +312,7 @@ export default function PdfTools() {
       )}
 
       {bytes && tool === 'text' && (
-        <Card title="إضافة نص على صفحة" hint="النص بالإنجليزي/الأرقام فقط (الخط المدمج لا يدعم العربية). للمحتوى العربي استخدم علامة مائية أو صورة.">
+        <Card title="إضافة نص على صفحة" hint="اكتب النص عربيًا أو إنجليزيًا — يُرسم كصورة داخل الملف فيظهر بنفس الشكل في كل الأجهزة.">
           <Field label="النص"><input type="text" value={txtBody} onChange={(e) => setTxtBody(e.target.value)} placeholder="Text here" /></Field>
           <div className="row">
             <div style={{ flex: '1 1 100px' }}><Field label="الصفحة"><input type="number" min={1} max={total} value={txtPage} onChange={(e) => setTxtPage(+e.target.value)} /></Field></div>
@@ -318,9 +332,14 @@ export default function PdfTools() {
       {bytes && tool === 'stamp' && (
         <Card title="إضافة صورة أو توقيع" hint="ارفع صورة التوقيع أو الختم (PNG بخلفية شفافة أفضل) وضعها على الصفحة.">
           <Dropzone accept="image/*" title="اختر صورة التوقيع أو الختم" onFiles={async (fs) => {
-            const f = fs[0]; if (!f) return; setStamp({ bytes: await readFile(f), type: f.type });
+            const f = fs[0]; if (!f) return; setStamp({ bytes: await readFile(f), type: f.type, file: f });
           }} />
-          {stamp && <p className="muted" style={{ marginTop: 8 }}>تم تحميل الصورة ✓</p>}
+          {stamp && (
+            <div style={{ marginTop: 10 }}>
+              <Thumb file={stamp.file} className="preview-img" />
+              <p className="muted" style={{ marginTop: 6 }}>الصورة جاهزة — اضغطها لعرضها كاملة.</p>
+            </div>
+          )}
           <div className="row" style={{ marginTop: 8 }}>
             <div style={{ flex: '1 1 100px' }}><Field label="الصفحة"><input type="number" min={1} max={total} value={stampPage} onChange={(e) => setStampPage(+e.target.value)} /></Field></div>
             <div style={{ flex: '1 1 100px' }}><Field label="العرض (pt)"><input type="number" min={30} max={400} value={stampWidth} onChange={(e) => setStampWidth(+e.target.value)} /></Field></div>
@@ -369,8 +388,8 @@ export default function PdfTools() {
       {tool === 'img2pdf' && (
         <Card title="صور إلى PDF" hint="حوّل صور JPG/PNG/WebP إلى ملف PDF واحد بترتيب اختيارك.">
           <Dropzone accept="image/*" multiple title="اختر الصور" onFiles={async (fs) => {
-            const list: { name: string; bytes: Bytes; type: string }[] = [];
-            for (const f of fs) list.push({ name: f.name, bytes: await readFile(f), type: f.type });
+            const list: { name: string; bytes: Bytes; type: string; file: File }[] = [];
+            for (const f of fs) list.push({ name: f.name, bytes: await readFile(f), type: f.type, file: f });
             setImgs((p) => [...p, ...list]);
           }} />
           {imgs.length > 0 && (
@@ -378,6 +397,7 @@ export default function PdfTools() {
               {imgs.map((im, i) => (
                 <li key={i}>
                   <span className="n">{i + 1}</span>
+                  <Thumb file={im.file} className="mini" />
                   <span className="nm">{im.name}</span>
                   <button title="أعلى" onClick={() => setImgs((p) => { if (i === 0) return p; const c = [...p]; [c[i - 1], c[i]] = [c[i], c[i - 1]]; return c; })}>↑</button>
                   <button title="أزالة" onClick={() => setImgs((p) => p.filter((_, k) => k !== i))}>×</button>

@@ -1,4 +1,4 @@
-import { useRef, useState, type ReactNode } from 'react';
+import { useEffect, useRef, useState, type ReactNode } from 'react';
 
 export function Dropzone({ accept, multiple, onFiles, title, sub }: {
   accept: string; multiple?: boolean; onFiles: (files: File[]) => void; title: string; sub?: string;
@@ -57,4 +57,40 @@ export function Field({ label, children }: { label: string; children: ReactNode 
 
 export function Note({ kind, children }: { kind: 'ok' | 'warn' | 'err'; children: ReactNode }) {
   return <div className={'note ' + kind}>{children}</div>;
+}
+
+export function Zoom({ src, alt, className }: { src: string; alt?: string; className?: string }) {
+  const [open, setOpen] = useState(false);
+  return (
+    <>
+      <img src={src} alt={alt || ''} className={className} style={{ cursor: 'zoom-in' }} onClick={() => setOpen(true)} />
+      {open && (
+        <div className="lb" onClick={() => setOpen(false)}>
+          <img src={src} alt={alt || ''} />
+        </div>
+      )}
+    </>
+  );
+}
+
+export function Thumb({ file, className }: { file: File; className?: string }) {
+  const [src, setSrc] = useState('');
+  useEffect(() => {
+    const u = URL.createObjectURL(file);
+    setSrc(u);
+    return () => URL.revokeObjectURL(u);
+  }, [file]);
+  return src ? <Zoom src={src} alt={file.name} className={className} /> : null;
+}
+
+export function Steps({ current, items = ['ارفع الملف', 'عدّل الإعدادات', 'نزّل النتيجة'] }: { current: number; items?: string[] }) {
+  return (
+    <ol className="steps">
+      {items.map((t, i) => (
+        <li key={t} className={i + 1 === current ? 'on' : i + 1 < current ? 'done' : ''}>
+          <span>{i + 1}</span>{t}
+        </li>
+      ))}
+    </ol>
+  );
 }

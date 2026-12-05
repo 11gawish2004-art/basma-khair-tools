@@ -1,6 +1,6 @@
 import { useMemo, useState } from 'react';
 import JSZip from 'jszip';
-import { Card, Dropzone, Field, Note } from './ui';
+import { Card, Dropzone, Field, Note, Steps, Thumb } from './ui';
 import { PRESETS, adjustCanvas, compressToTarget, cropCanvas, loadImage, resizeCanvas, toBlob, watermarkCanvas, type Img } from '../lib/images';
 import { download, fmtSize } from '../lib/pdf';
 
@@ -15,8 +15,8 @@ const TOOLS: { id: Tool; label: string }[] = [
   { id: 'adjust', label: 'سطوع وتباين' },
 ];
 
-export default function ImageTools() {
-  const [tool, setTool] = useState<Tool>('resize');
+export default function ImageTools({ initialTool, onToolChange }: { initialTool?: string; onToolChange?: (id: string) => void }) {
+  const [tool, setTool] = useState<Tool>((initialTool as Tool) || 'resize');
   const [items, setItems] = useState<Img[]>([]);
   const [busy, setBusy] = useState(false);
   const [msg, setMsg] = useState<{ kind: 'ok' | 'warn' | 'err'; text: string } | null>(null);
@@ -133,10 +133,11 @@ export default function ImageTools() {
     <div className="grid">
       <div className="card" style={{ paddingBottom: 12 }}>
         <div className="row" style={{ gap: 6 }}>
-          {TOOLS.map((t) => <button key={t.id} className={'chip' + (tool === t.id ? ' on' : '')} onClick={() => setTool(t.id)}>{t.label}</button>)}
+          {TOOLS.map((t) => <button key={t.id} className={'chip' + (tool === t.id ? ' on' : '')} onClick={() => { setTool(t.id); onToolChange?.(t.id); }}>{t.label}</button>)}
         </div>
       </div>
 
+      <Steps current={items.length ? 2 : 1} />
       {msg && <Note kind={msg.kind}>{msg.text}</Note>}
 
       <Card title="الصور" hint="يمكنك اختيار عدة صور مرة واحدة — كل الأدوات تعمل على الدفعة كاملة.">
@@ -147,6 +148,7 @@ export default function ImageTools() {
               {items.map((im, i) => (
                 <li key={im.id}>
                   <span className="n">{i + 1}</span>
+                  <Thumb file={im.file} className="mini" />
                   <span className="nm">{im.file.name}</span>
                   <span className="muted">{im.w}×{im.h} · {fmtSize(im.file.size)}</span>
                   <button title="إزالة" onClick={() => setItems((p) => p.filter((x) => x.id !== im.id))}>×</button>
@@ -266,7 +268,7 @@ export default function ImageTools() {
           </Card>
 
           <Card title="معاينة" hint="معاينة على الصورة الأولى قبل التنزيل.">
-            {preview ? <img src={preview} alt="معاينة" style={{ maxWidth: '100%', borderRadius: 12, border: '1px solid var(--line)' }} />
+            {preview ? <img src={preview} alt="معاينة" style={{ maxWidth: '100%', maxHeight: 420, objectFit: 'contain', borderRadius: 12, border: '1px solid var(--line)' }} />
               : <p className="muted">لا توجد معاينة لهذه الأداة — النتيجة تظهر بعد التنزيل.</p>}
           </Card>
         </div>

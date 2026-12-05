@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from 'react';
-import { Card, Field, Note } from './ui';
+import { Card, Field, Note, Steps, Thumb } from './ui';
 import { buildPayload, contrastRatio, decodeQr, overlayLogo, qrToSvg, renderQr, svgToBlob, type QrData, type QrKind } from '../lib/qr';
 import { download } from '../lib/pdf';
 
@@ -13,9 +13,9 @@ const KINDS: { id: QrKind; label: string }[] = [
   { id: 'whatsapp', label: 'واتساب' },
 ];
 
-export default function QrTools() {
+export default function QrTools({ initialKind, onKindChange }: { initialKind?: string; onKindChange?: (id: string) => void }) {
   const [d, setD] = useState<QrData>({
-    kind: 'url', url: 'https://basma-khair-admin.vercel.app', text: '', phone: '', email: '', subject: '', body: '',
+    kind: (initialKind as QrKind) || 'url', url: 'https://basma-khair-admin.vercel.app', text: '', phone: '', email: '', subject: '', body: '',
     ssid: '', password: '', encryption: 'WPA', hidden: false,
     name: '', org: 'جمعية بصمة خير', title: '', mobile: '', address: '', website: '',
   });
@@ -24,6 +24,7 @@ export default function QrTools() {
   const [bg, setBg] = useState('#ffffff');
   const [margin, setMargin] = useState(2);
   const [logo, setLogo] = useState<ImageBitmap | null>(null);
+  const [logoFile, setLogoFile] = useState<File | null>(null);
   const [logoRatio, setLogoRatio] = useState(0.18);
   const [decoded, setDecoded] = useState<string | null>(null);
   const [checking, setChecking] = useState(false);
@@ -71,9 +72,10 @@ export default function QrTools() {
 
   return (
     <div className="grid two">
+      <Steps current={2} items={['اختر النوع', 'املأ البيانات', 'نزّل الرمز']} />
       <Card title="نوع الرمز والبيانات" hint="اختر النوع واملأ البيانات — الرمز يتحدث تلقائيًا.">
         <div className="row" style={{ gap: 6, marginBottom: 12 }}>
-          {KINDS.map((k) => <button key={k.id} className={'chip' + (d.kind === k.id ? ' on' : '')} onClick={() => set('kind', k.id)}>{k.label}</button>)}
+          {KINDS.map((k) => <button key={k.id} className={'chip' + (d.kind === k.id ? ' on' : '')} onClick={() => { set('kind', k.id); onKindChange?.(k.id); }}>{k.label}</button>)}
         </div>
 
         {d.kind === 'url' && <Field label="الرابط"><input type="text" dir="ltr" value={d.url} onChange={(e) => set('url', e.target.value)} placeholder="https://" /></Field>}
@@ -113,7 +115,7 @@ export default function QrTools() {
 
       <Card title="التخصيص والتحميل" hint="حجم كبير + ألوان واضحة = قراءة أفضل. عند إضافة شعار نرفع مستوى تصحيح الخطأ تلقائيًا.">
         <div className="qr-preview">
-          <canvas ref={canvasRef} style={{ width: '100%', maxWidth: 280 }} />
+          <canvas ref={canvasRef} style={{ width: '100%', maxWidth: 380 }} />
         </div>
 
         <div className="row" style={{ marginTop: 12 }}>
@@ -127,12 +129,19 @@ export default function QrTools() {
             <Field label="شعار في المنتصف (اختياري)">
               <input type="file" accept="image/*" onChange={async (e) => {
                 const f = e.target.files?.[0];
+                setLogoFile(f || null);
                 setLogo(f ? await createImageBitmap(f) : null);
               }} />
             </Field>
           </div>
           {logo && <div style={{ flex: '1 1 140px' }}><Field label={`حجم الشعار: ${Math.round(logoRatio * 100)}%`}><input type="range" min={0.1} max={0.25} step={0.01} value={logoRatio} onChange={(e) => setLogoRatio(+e.target.value)} /></Field></div>}
         </div>
+        {logoFile && (
+          <div style={{ marginTop: 10 }}>
+            <Thumb file={logoFile} className="preview-img" />
+            <p className="muted" style={{ marginTop: 6 }}>الشعار المختار — اضغطه لعرضه كاملاً.</p>
+          </div>
+        )}
 
         {ratio < 3 && <Note kind="warn">تباين الألوان ضعيف ({ratio.toFixed(1)}:1) — بعض الكاميرات قد تفشل في قراءة الرمز. الأفضل خلفية فاتحة ورمز غامق.</Note>}
 
