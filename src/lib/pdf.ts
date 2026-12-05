@@ -1,4 +1,4 @@
-import { PDFDocument, StandardFonts, degrees, rgb } from 'pdf-lib';
+import { PDFDocument, degrees } from 'pdf-lib';
 import * as pdfjs from 'pdfjs-dist';
 import workerUrl from 'pdfjs-dist/build/pdf.worker.min.mjs?url';
 
@@ -118,27 +118,59 @@ async function convertToJpeg(bytes: Bytes, type: string): Promise<Uint8Array> {
   return out;
 }
 
+
+/** يرسم النص على كانفس بالمتصفح (يدعم العربية بشكل صحيح) ثم يرجع PNG شفاف. */
+async function textPng(text: string, size: number, color: string, opacity: number): Promise<{ bytes: Uint8Array; w: number; h: number }> {
+  const pad = Math.ceil(size * 0.35);
+  const probe = document.createElement('canvas').getContext('2d')!;
+  const font = `bold ${size}px "Segoe UI", "Noto Kufi Arabic", system-ui, sans-serif`;
+  probe.font = font;
+  const w = Math.ceil(probe.measureText(text).width) + pad * 2;
+  const h = Math.ceil(size * 1.6) + pad * 2;
+  const c = document.createElement('canvas');
+  c.width = Math.max(2, w);
+  c.height = Math.max(2, h);
+  const ctx = c.getContext('2d')!;
+  ctx.font = font;
+  ctx.fillStyle = color;
+  ctx.globalAlpha = Math.max(0.02, Math.min(1, opacity));
+  ctx.textAlign = 'center';
+  ctx.textBaseline = 'middle';
+  ctx.fillText(text, c.width / 2, c.height / 2);
+  const dataUrl = c.toDataURL('image/png');
+  const bin = atob(dataUrl.split(',')[1]);
+  const out = new Uint8Array(bin.length);
+  for (let i = 0; i < bin.length; i++) out[i] = bin.charCodeAt(i);
+  return { bytes: out, w: c.width, h: c.height };
+}
+
 export async function addWatermark(
   bytes: Bytes,
   opts: { text: string; opacity: number; size: number; rotate: number; color: string; pages: number[] }
 ): Promise<Bytes> {
   const doc = await PDFDocument.load(bytes, { ignoreEncryption: true });
-  const font = await doc.embedFont(StandardFonts.Helvetica);
-  const hex = opts.color.replace('#', '');
-  const color = rgb(parseInt(hex.slice(0, 2), 16) / 255, parseInt(hex.slice(2, 4), 16) / 255, parseInt(hex.slice(4, 6), 16) / 255);
+  const png = await textPng(opts.text, opts.size, opts.color, opts.opacity);
+  const img = await doc.embedPng(png.bytes);
   const set = new Set(opts.pages.map((p) => p - 1));
   doc.getPages().forEach((page, i) => {
     if (set.size && !set.has(i)) return;
     const { width, height } = page.getSize();
-    const textWidth = font.widthOfTextAtSize(opts.text, opts.size);
-    page.drawText(opts.text, {
-      x: width / 2 - textWidth / 2,
-      y: height / 2,
-      size: opts.size,
-      font,
-      color,
-      opacity: opts.opacity,
+    const scale = Math.min(1, (width * 0.9) / png.w);
+    const w = png.w * scale;
+    const h = png.h * scale;
+    const cx = width / 2;
+    const cy = height / 2;
+    const rad = (opts.rotate * Math.PI) / 180;
+    const cos = Math.cos(rad);
+    const sin = Math.sin(rad);
+    // pdf-lib يرسم من الزاوية السفلى اليسرى مع الدوران حول تلك النقطة
+    page.drawImage(img, {
+      x: cx - (w / 2) * cos + (h / 2) * sin,
+      y: cy - (w / 2) * sin - (h / 2) * cos,
+      width: w,
+      height: h,
       rotate: degrees(opts.rotate),
+      opacity: 1,
     });
   });
   return doc.save();
@@ -146,14 +178,14 @@ export async function addWatermark(
 
 export async function addPageNumbers(bytes: Bytes, opts: { text: string; size: number; color: string; start: number }): Promise<Bytes> {
   const doc = await PDFDocument.load(bytes, { ignoreEncryption: true });
-  const font = await doc.embedFont(StandardFonts.Helvetica);
-  const hex = opts.color.replace('#', '');
-  const color = rgb(parseInt(hex.slice(0, 2), 16) / 255, parseInt(hex.slice(2, 4), 16) / 255, parseInt(hex.slice(4, 6), 16) / 255);
-  doc.getPages().forEach((page, i) => {
-    const label = opts.text.replace('{n}', String(i + opts.start)).replace('{total}', String(doc.getPageCount()));
-    const w = font.widthOfTextAtSize(label, opts.size);
-    page.drawText(label, { x: page.getWidth() / 2 - w / 2, y: 24, size: opts.size, font, color });
-  });
+  const total = doc.getPageCount();
+  for (let i = 0; i < total; i++) {
+    const page = doc.getPage(i);
+    const label = opts.text.replace('{n}', String(i + opts.start)).replace('{total}', String(total));
+    const png = await textPng(label, opts.size * 1.6, opts.color, 1);
+    const img = await doc.embedPng(png.bytes);
+    page.drawImage(img, { x: page.getWidth() / 2 - png.w / 2, y: 18, width: png.w, height: png.h });
+  }
   return doc.save();
 }
 
@@ -162,11 +194,15 @@ export async function addTextLayer(
   opts: { text: string; page: number; x: number; y: number; size: number; color: string; opacity: number }
 ): Promise<Bytes> {
   const doc = await PDFDocument.load(bytes, { ignoreEncryption: true });
-  const font = await doc.embedFont(StandardFonts.Helvetica);
   const page = doc.getPage(Math.min(Math.max(opts.page - 1, 0), doc.getPageCount() - 1));
-  const hex = opts.color.replace('#', '');
-  const color = rgb(parseInt(hex.slice(0, 2), 16) / 255, parseInt(hex.slice(2, 4), 16) / 255, parseInt(hex.slice(4, 6), 16) / 255);
-  page.drawText(opts.text, { x: opts.x, y: page.getHeight() - opts.y, size: opts.size, font, color, opacity: opts.opacity });
+  const png = await textPng(opts.text, opts.size * 1.6, opts.color, opts.opacity);
+  const img = await doc.embedPng(png.bytes);
+  page.drawImage(img, {
+    x: opts.x,
+    y: page.getHeight() - opts.y - png.h,
+    width: png.w,
+    height: png.h,
+  });
   return doc.save();
 }
 
