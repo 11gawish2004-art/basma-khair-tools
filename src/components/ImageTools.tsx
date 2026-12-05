@@ -1,6 +1,7 @@
-import { useMemo, useState } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 import JSZip from 'jszip';
 import { Card, Dropzone, Field, Note, Steps, Thumb } from './ui';
+import DocViewer from './DocViewer';
 import { PRESETS, adjustCanvas, compressToTarget, cropCanvas, loadImage, resizeCanvas, toBlob, watermarkCanvas, type Img } from '../lib/images';
 import { download, fmtSize } from '../lib/pdf';
 
@@ -45,6 +46,13 @@ export default function ImageTools({ initialTool, onToolChange }: { initialTool?
   const [contrast, setContrast] = useState(100);
   const [saturation, setSaturation] = useState(100);
   const [grayscale, setGrayscale] = useState(false);
+
+  const [urls, setUrls] = useState<string[]>([]);
+  useEffect(() => {
+    const u = items.map((it) => URL.createObjectURL(it.file));
+    setUrls(u);
+    return () => u.forEach((x) => URL.revokeObjectURL(x));
+  }, [items]);
 
   const first = items[0];
   const ext = (f: string) => (f === 'image/png' ? 'png' : f === 'image/webp' ? 'webp' : 'jpg');
@@ -267,7 +275,8 @@ export default function ImageTools({ initialTool, onToolChange }: { initialTool?
             </div>
           </Card>
 
-          <Card title="معاينة" hint="معاينة على الصورة الأولى قبل التنزيل.">
+          <Card title="معاينة" hint="الصور المرفوعة تظهر كلها في العارض، ثم معاينة النتيجة قبل التنزيل.">
+            {urls.length > 0 && <DocViewer pages={urls} />}
             {preview ? <img src={preview} alt="معاينة" style={{ maxWidth: '100%', maxHeight: 420, objectFit: 'contain', borderRadius: 12, border: '1px solid var(--line)' }} />
               : <p className="muted">لا توجد معاينة لهذه الأداة — النتيجة تظهر بعد التنزيل.</p>}
           </Card>

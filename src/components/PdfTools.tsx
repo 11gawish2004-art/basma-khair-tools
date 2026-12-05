@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import JSZip from 'jszip';
 import { Card, Dropzone, Field, Note, Steps, Thumb, Zoom } from './ui';
+import DocViewer from './DocViewer';
 import {
   addPageNumbers, addTextLayer, addWatermark, deletePages, download, extractPages, fmtSize, imagesToPdf,
   mergePdfs, pageCount, parseRanges, pdfToImages, readFile, renderPageToCanvas, reorderPages, rotatePages,
@@ -182,16 +183,9 @@ export default function PdfTools({ initialTool, onToolChange }: { initialTool?: 
               </div>
               {thumbs.length > 0 && (
                 <>
-                  <div className="thumbs">
-                    {thumbs.map((t, i) => (
-                      <div className="thumb" key={i}>
-                        <Zoom src={t} alt={`صفحة ${i + 1}`} />
-                        <div className="lbl">{i + 1}</div>
-                      </div>
-                    ))}
-                  </div>
+                  <DocViewer pages={thumbs} />
                   <p className="muted" style={{ marginTop: 6 }}>
-                    معاينة {thumbs.length} من {total} صفحة — اضغط أي صورة لعرضها كاملة.
+                    معاينة {thumbs.length} من {total} صفحة — اختر الصفحة من الشريط الجانبي، وكبّر بالشريط السفلي.
                   </p>
                 </>
               )}
