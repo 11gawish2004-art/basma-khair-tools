@@ -2,9 +2,9 @@ import { useEffect, useMemo, useRef, useState } from 'react';
 import JSZip from 'jszip';
 import { Card, Dropzone, Field, Note, Steps, Thumb, Zoom } from './ui';
 import DocViewer from './DocViewer';
+import { buildPdf, firstPageSize, itemsFromPdf, newId, renderItem, type PageItem } from '../lib/pages';
 import {
   addPageNumbers, addTextLayer, addWatermark, deletePages, download, extractPages, fmtSize, imagesToPdf, ar,
-  movePage, removePageAt, insertBlankPage, insertPagesFromPdf, insertImagePage,
   mergePdfs, pageCount, parseRanges, pdfToImages, readFile, renderPageToCanvas, reorderPages, rotatePages,
   setMetadata, stampImage, toBlob, type Bytes,
 } from '../lib/pdf';
@@ -38,7 +38,7 @@ export default function PdfTools({ initialTool, onToolChange }: { initialTool?: 
   const [range, setRange] = useState('');
   const [angle, setAngle] = useState<90 | 180 | 270>(90);
   const [order, setOrder] = useState<number[]>([]);
-  const [ver, setVer] = useState(0);
+  const [items, setItems] = useState<PageItem[]>([]);
 
   // merge state
   const [mergeList, setMergeList] = useState<{ name: string; bytes: Bytes; thumb?: string }[]>([]);
@@ -90,6 +90,9 @@ export default function PdfTools({ initialTool, onToolChange }: { initialTool?: 
     try {
       const b = await readFile(f);
       const n = await pageCount(b);
+      const its = await itemsFromPdf(b);
+      itemsRef.current = its;
+      setItems(its);
       setBytes(b); setName(f.name); setTotal(n); setRange(n ? '1' : ''); setOrder(Array.from({ length: n }, (_, i) => i + 1));
       setMsg({ kind: 'ok', text: `تم تحميل «${f.name}» — ${ar(n)} صفحة، ${fmtSize(f.size)}` });
     } catch {
@@ -99,29 +102,42 @@ export default function PdfTools({ initialTool, onToolChange }: { initialTool?: 
     }
   }
 
+  const itemsRef = useRef<PageItem[]>([]);
+  const pending = useRef<Promise<unknown> | null>(null);
+
+  /** تعديل فوري في النموذج، وبناء ملف الـPDF في الخلفية بعد ما العارض يتحدّث. */
+  function commit(next: PageItem[], note: string) {
+    itemsRef.current = next;
+    setItems(next);
+    setTotal(next.length);
+    setOrder(Array.from({ length: next.length }, (_, k) => k + 1));
+    setMsg({ kind: 'ok', text: note });
+    setBusy(true);
+    const p = buildPdf(next)
+      .then((out) => setBytes(out))
+      .catch(() => setMsg({ kind: 'err', text: 'تعذّر تحديث الملف بعد التعديل.' }))
+      .finally(() => { pending.current = null; setBusy(false); });
+    pending.current = p;
+  }
+
+  async function addBlank(after: number) {
+    const { w, h } = await firstPageSize(itemsRef.current);
+    const c = [...itemsRef.current];
+    c.splice(Math.max(0, Math.min(after, c.length)), 0, { id: newId('b'), kind: 'blank', w, h });
+    commit(c, 'تمت إضافة صفحة بيضاء.');
+  }
+
   async function run(fn: () => Promise<void>) {
     setBusy(true);
     setMsg(null);
     try {
+      if (pending.current) await pending.current;
       await fn();
     } catch (e) {
       setMsg({ kind: 'err', text: 'حدث خطأ أثناء التنفيذ: ' + (e instanceof Error ? e.message : String(e)) });
     } finally {
       setBusy(false);
     }
-  }
-
-  async function editPdf(fn: (b: Bytes) => Promise<Bytes>) {
-    if (!bytes) return;
-    await run(async () => {
-      const out = await fn(bytes);
-      const n = await pageCount(out);
-      setBytes(out);
-      setTotal(n);
-      setOrder(Array.from({ length: n }, (_, k) => k + 1));
-      setVer((v) => v + 1);
-      setMsg({ kind: 'ok', text: 'تم تعديل صفحات الملف — التعديل داخل الملف نفسه، وأي أداة أو تنزيل بعده هياخده بالترتيب الجديد.' });
-    });
   }
 
   const baseName = (n: string) => n.replace(/\.pdf$/i, '') || 'ملف';
@@ -192,12 +208,23 @@ export default function PdfTools({ initialTool, onToolChange }: { initialTool?: 
               {bytes && total > 0 && (
                 <>
                   <DocViewer doc={{
-                    count: total,
-                    version: ver,
-                    getPage: async (i, scale) => (await renderPageToCanvas(bytes, i + 1, scale)).toDataURL('image/jpeg', 0.92),
-                    onMove: (from, to) => editPdf((b) => movePage(b, from, to)),
-                    onDelete: (i) => editPdf((b) => removePageAt(b, i)),
-                    onAdd: (after) => editPdf((b) => insertBlankPage(b, after)),
+                    ids: items.map((it) => it.id),
+                    getPage: async (id, scale) => {
+                      const it = itemsRef.current.find((x) => x.id === id);
+                      return it ? renderItem(it, scale) : '';
+                    },
+                    onMove: (from, to) => {
+                      const c = [...itemsRef.current];
+                      const [m] = c.splice(from, 1);
+                      c.splice(to, 0, m);
+                      commit(c, 'تم تغيير ترتيب الصفحات.');
+                    },
+                    onDelete: (idx) => {
+                      const c = itemsRef.current.filter((_, k) => k !== idx);
+                      if (!c.length) return;
+                      commit(c, 'تم حذف الصفحة.');
+                    },
+                    onAdd: (after) => { void addBlank(after); },
                   }} />
                   <p className="muted" style={{ marginTop: 6 }}>
                     اسحب أي مصغرة لفوق أو لتحت لترتيب الصفحات، واستخدم «+ صفحة» و«حذف» من الشريط السفلي — التعديل بيتحفظ في الملف نفسه.
@@ -209,19 +236,20 @@ export default function PdfTools({ initialTool, onToolChange }: { initialTool?: 
                         const f = e.target.files?.[0]; if (!f) return;
                         const src = await readFile(f);
                         e.target.value = '';
-                        editPdf((b) => insertPagesFromPdf(b, src, total));
+                        const added = await itemsFromPdf(src);
+                        commit([...itemsRef.current, ...added], `تمت إضافة ${ar(added.length)} صفحة من الملف.`);
                       }} />
                     </label>
                     <label className="btn ghost small" style={{ cursor: 'pointer' }}>
                       + صفحة من صورة
                       <input type="file" accept="image/*" hidden onChange={async (e) => {
                         const f = e.target.files?.[0]; if (!f) return;
-                        const img = { bytes: await readFile(f), type: f.type };
+                        const imgBytes = await readFile(f);
                         e.target.value = '';
-                        editPdf((b) => insertImagePage(b, img, total));
+                        commit([...itemsRef.current, { id: newId('i'), kind: 'img', bytes: imgBytes, type: f.type }], 'تمت إضافة صفحة من الصورة.');
                       }} />
                     </label>
-                    <button className="btn ghost small" onClick={() => editPdf((b) => insertBlankPage(b, total))}>+ صفحة بيضاء</button>
+                    <button className="btn ghost small" onClick={() => { void addBlank(itemsRef.current.length); }}>+ صفحة بيضاء</button>
                   </div>
                 </>
               )}

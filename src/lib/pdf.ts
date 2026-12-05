@@ -107,7 +107,7 @@ export async function imagesToPdf(images: { bytes: Bytes; type: string }[], opts
   return doc.save();
 }
 
-async function convertToJpeg(bytes: Bytes, type: string): Promise<Uint8Array> {
+export async function convertToJpeg(bytes: Bytes, type: string): Promise<Uint8Array> {
   const blob = new Blob([bytes as unknown as BlobPart], { type });
   const bmp = await createImageBitmap(blob);
   const canvas = document.createElement('canvas');
@@ -241,8 +241,20 @@ export async function setMetadata(
   return doc.save();
 }
 
+const pdfDocCache = new WeakMap<Bytes, Promise<pdfjs.PDFDocumentProxy>>();
+
+/** يفتح مستند pdf.js مرة واحدة لكل نسخة من البايتات ويعيد استخدامه (بدل تحليل الملف مع كل صفحة). */
+export function getPdfDoc(bytes: Bytes): Promise<pdfjs.PDFDocumentProxy> {
+  let p = pdfDocCache.get(bytes);
+  if (!p) {
+    p = pdfjs.getDocument({ data: bytes.slice(0) }).promise;
+    pdfDocCache.set(bytes, p);
+  }
+  return p;
+}
+
 export async function renderPageToCanvas(bytes: Bytes, pageNumber: number, scale = 1.5): Promise<HTMLCanvasElement> {
-  const doc = await pdfjs.getDocument({ data: bytes.slice(0) }).promise;
+  const doc = await getPdfDoc(bytes);
   const page = await doc.getPage(pageNumber);
   const viewport = page.getViewport({ scale });
   const canvas = document.createElement('canvas');

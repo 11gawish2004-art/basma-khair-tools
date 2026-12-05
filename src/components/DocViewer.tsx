@@ -1,14 +1,15 @@
-import { useCallback, useEffect, useRef, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { ar } from '../lib/pdf';
 
 type Doc = {
-  count: number;
-  version?: number;
-  getPage: (index: number, scale: number) => Promise<string>;
+  ids: string[];
+  getPage: (id: string, scale: number) => Promise<string>;
   onMove?: (from: number, to: number) => void;
   onDelete?: (index: number) => void;
   onAdd?: (after: number) => void;
 };
+
+const THUMB_CONCURRENCY = 3;
 
 /** عارض مستندات: شريط مصغرات (سحب للترتيب) + صفحة بدقة عالية + تنقل وتكبير وتدوير. */
 export default function DocViewer({ pages, doc }: { pages?: string[]; doc?: Doc }) {
@@ -21,48 +22,98 @@ export default function DocViewer({ pages, doc }: { pages?: string[]; doc?: Doc 
   const [dragOver, setDragOver] = useState<number | null>(null);
   const cache = useRef<Map<string, string>>(new Map());
 
-  const count = doc ? doc.count : (pages?.length || 0);
+  const ids = useMemo(() => (doc ? doc.ids : (pages || []).map((_, k) => `p${k}`)), [doc, pages]);
+  const idsKey = ids.join('|');
+  const idsRef = useRef(ids);
+  idsRef.current = ids;
+  const count = ids.length;
   const dpr = typeof window !== 'undefined' ? Math.min(window.devicePixelRatio || 1, 2) : 1;
 
-  const getPage = useCallback(async (index: number, scale: number) => {
-    if (!doc) return pages?.[index] || '';
-    const key = `${index}@${scale.toFixed(2)}`;
-    const hit = cache.current.get(key);
-    if (hit) return hit;
-    const url = await doc.getPage(index, scale);
-    cache.current.set(key, url);
-    return url;
+  const pageMap = useMemo(() => {
+    if (doc) return null;
+    const m = new Map<string, string>();
+    (pages || []).forEach((u, k) => m.set(`p${k}`, u));
+    return m;
   }, [doc, pages]);
 
-  useEffect(() => { setI(0); setZoom(100); setRot(0); cache.current.clear(); }, [count, doc?.version]);
+  const getPage = useCallback(async (id: string, scale: number) => {
+    const key = `${id}@${scale.toFixed(2)}`;
+    const hit = cache.current.get(key);
+    if (hit) return hit;
+    const url = doc ? await doc.getPage(id, scale) : pageMap?.get(id) || '';
+    cache.current.set(key, url);
+    return url;
+  }, [doc, pageMap]);
 
-  // مصغرات
+  const thumbScale = 0.5 * dpr;
+
+  // حافظ على الصفحة الحالية داخل الحدود بعد الحذف/الإضافة
+  useEffect(() => {
+    setI((v) => Math.min(v, Math.max(0, count - 1)));
+  }, [count]);
+
+  // مصغرات: تُرسم بالتوازي وتُحدَّث الواجهة مرة واحدة لكل إطار، والمصغرة المحفوظة لا تُعاد
   useEffect(() => {
     let alive = true;
-    (async () => {
-      const out: string[] = [];
-      for (let k = 0; k < count; k++) {
-        try { out.push(await getPage(k, 0.45 * dpr)); } catch { out.push(''); }
+    const list = idsRef.current;
+    const out = list.map((id) => cache.current.get(`${id}@${thumbScale.toFixed(2)}`) || '');
+    setThumbs(out.slice());
+    let next = 0;
+    let queued = false;
+    const flush = () => {
+      if (queued) return;
+      queued = true;
+      requestAnimationFrame(() => {
+        queued = false;
+        if (alive) setThumbs(out.slice());
+      });
+    };
+    const worker = async () => {
+      while (alive) {
+        const k = next++;
+        if (k >= list.length) return;
+        if (out[k]) continue;
+        try { out[k] = await getPage(list[k], thumbScale); } catch { out[k] = ''; }
         if (!alive) return;
-        setThumbs([...out]);
+        flush();
       }
-    })();
+    };
+    for (let w = 0; w < Math.min(THUMB_CONCURRENCY, list.length); w++) void worker();
     return () => { alive = false; };
-  }, [count, doc?.version, getPage, dpr]);
+  }, [idsKey, thumbScale, getPage]);
 
-  // الصفحة الكبيرة بدقة تناسب التكبير
+  // الصفحة الكبيرة بدقة تناسب التكبير + تحضير الصفحتين المجاورتين مسبقًا
   useEffect(() => {
     if (!count) return;
     let alive = true;
+    const idx = Math.min(i, count - 1);
     const scale = Math.min(4, Math.max(0.6, 1.3 * dpr * (zoom / 100)));
+    const id = idsRef.current[idx];
+    if (!id) return;
+    const cached = cache.current.get(`${id}@${scale.toFixed(2)}`);
+    if (cached) {
+      setMain(cached);
+      void prefetch(idx, scale);
+      return;
+    }
     const t = setTimeout(async () => {
       try {
-        const url = await getPage(Math.min(i, count - 1), scale);
+        const url = await getPage(id, scale);
         if (alive) setMain(url);
       } catch { /* ignore */ }
-    }, 180);
+      if (alive) void prefetch(idx, scale);
+    }, 30);
+    const prefetch = async (at: number, s: number) => {
+      for (const n of [at + 1, at - 1]) {
+        const pid = idsRef.current[n];
+        if (!pid) continue;
+        if (cache.current.get(`${pid}@${s.toFixed(2)}`)) continue;
+        try { await getPage(pid, s); } catch { /* ignore */ }
+        if (!alive) return;
+      }
+    };
     return () => { alive = false; clearTimeout(t); };
-  }, [i, zoom, count, getPage, dpr, doc?.version]);
+  }, [i, zoom, idsKey, dpr, count, getPage]);
 
   if (!count) return null;
   const clamp = (n: number) => Math.max(0, Math.min(count - 1, n));
@@ -101,7 +152,7 @@ export default function DocViewer({ pages, doc }: { pages?: string[]; doc?: Doc 
       <div className="dv-rail">
         {thumbs.map((p, k) => (
           <button
-            key={k}
+            key={ids[k]}
             className={'dv-thumb' + (k === i ? ' on' : '') + (dragOver === k && dragFrom !== null && dragFrom !== k ? ' drop' : '')}
             onClick={() => setI(k)}
             title={`صفحة ${k + 1}`}
