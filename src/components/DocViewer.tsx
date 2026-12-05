@@ -196,7 +196,7 @@ export default function DocViewer({ pages, doc }: { pages?: string[]; doc?: Doc 
             }}
           >
             {p ? <img src={p} alt={`صفحة ${k + 1}`} draggable={false} /> : <span className="dv-ph" />}
-            <span>{ar(k + 1)}</span>
+            <span className="dv-num">{ar(k + 1)}</span>
           </button>
         ))}
         {doc?.onAdd && (
