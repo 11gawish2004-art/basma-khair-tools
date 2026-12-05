@@ -12,7 +12,7 @@ export default function App() {
       <header className="top">
         <div className="wrap">
           <div className="brand">
-            <img src="/logo.jpg" alt="شعار جمعية بصمة خير" />
+            <img src={`${import.meta.env.BASE_URL}logo.jpg`} alt="شعار جمعية بصمة خير" />
             <div>
               <h1>مكتبة بصمة خير</h1>
               <p>أدوات PDF والصور ورموز QR — مجانية وبلا حدود</p>
