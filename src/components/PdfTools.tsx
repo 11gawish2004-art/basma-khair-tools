@@ -4,7 +4,7 @@ import { Card, Dropzone, Field, Note, Steps, Thumb, Zoom } from './ui';
 import DocViewer from './DocViewer';
 import {
   addPageNumbers, addTextLayer, addWatermark, deletePages, download, extractPages, fmtSize, imagesToPdf, ar,
-  movePage, removePageAt, insertBlankPage,
+  movePage, removePageAt, insertBlankPage, insertPagesFromPdf, insertImagePage,
   mergePdfs, pageCount, parseRanges, pdfToImages, readFile, renderPageToCanvas, reorderPages, rotatePages,
   setMetadata, stampImage, toBlob, type Bytes,
 } from '../lib/pdf';
@@ -202,6 +202,27 @@ export default function PdfTools({ initialTool, onToolChange }: { initialTool?: 
                   <p className="muted" style={{ marginTop: 6 }}>
                     اسحب أي مصغرة لفوق أو لتحت لترتيب الصفحات، واستخدم «+ صفحة» و«حذف» من الشريط السفلي — التعديل بيتحفظ في الملف نفسه.
                   </p>
+                  <div className="row" style={{ marginTop: 8 }}>
+                    <label className="btn ghost small" style={{ cursor: 'pointer' }}>
+                      + صفحة من PDF
+                      <input type="file" accept=".pdf,application/pdf" hidden onChange={async (e) => {
+                        const f = e.target.files?.[0]; if (!f) return;
+                        const src = await readFile(f);
+                        e.target.value = '';
+                        editPdf((b) => insertPagesFromPdf(b, src, total));
+                      }} />
+                    </label>
+                    <label className="btn ghost small" style={{ cursor: 'pointer' }}>
+                      + صفحة من صورة
+                      <input type="file" accept="image/*" hidden onChange={async (e) => {
+                        const f = e.target.files?.[0]; if (!f) return;
+                        const img = { bytes: await readFile(f), type: f.type };
+                        e.target.value = '';
+                        editPdf((b) => insertImagePage(b, img, total));
+                      }} />
+                    </label>
+                    <button className="btn ghost small" onClick={() => editPdf((b) => insertBlankPage(b, total))}>+ صفحة بيضاء</button>
+                  </div>
                 </>
               )}
             </>

@@ -336,3 +336,26 @@ export async function insertBlankPage(bytes: Bytes, index: number): Promise<Byte
   }
   return out.save();
 }
+
+/** إدراج كل صفحات ملف PDF آخر داخل الملف في موضع معيّن. */
+export async function insertPagesFromPdf(target: Bytes, source: Bytes, at: number): Promise<Bytes> {
+  const dst = await PDFDocument.load(target, { ignoreEncryption: true });
+  const src = await PDFDocument.load(source, { ignoreEncryption: true });
+  const copied = await dst.copyPages(src, src.getPageIndices());
+  copied.forEach((p, k) => dst.insertPage(Math.min(at + k, dst.getPageCount()), p));
+  return dst.save();
+}
+
+/** إدراج صفحة من صورة داخل الملف في موضع معيّن (بمقاس الصفحة الأولى). */
+export async function insertImagePage(target: Bytes, image: { bytes: Bytes; type: string }, at: number): Promise<Bytes> {
+  const dst = await PDFDocument.load(target, { ignoreEncryption: true });
+  const { width, height } = dst.getPage(0).getSize();
+  const page = dst.insertPage(Math.min(at, dst.getPageCount()), [width, height]);
+  const embedded = image.type.includes('png') ? await dst.embedPng(image.bytes) : await dst.embedJpg(await convertToJpeg(image.bytes, image.type));
+  const margin = 24;
+  const scale = Math.min((width - margin * 2) / embedded.width, (height - margin * 2) / embedded.height);
+  const w = embedded.width * scale;
+  const h = embedded.height * scale;
+  page.drawImage(embedded, { x: (width - w) / 2, y: (height - h) / 2, width: w, height: h });
+  return dst.save();
+}
