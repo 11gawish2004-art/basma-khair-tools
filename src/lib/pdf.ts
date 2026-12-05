@@ -296,3 +296,43 @@ function fmtSizeRaw(n: number): string {
   if (n < 1024 * 1024) return (n / 1024).toFixed(1) + ' ك.ب';
   return (n / 1024 / 1024).toFixed(2) + ' م.ب';
 }
+
+/** إعادة ترتيب صفحات PDF بترتيب جديد (0-based). */
+export async function reorderPdf(bytes: Bytes, order: number[]): Promise<Bytes> {
+  const src = await PDFDocument.load(bytes, { ignoreEncryption: true });
+  const out = await PDFDocument.create();
+  const pages = await out.copyPages(src, order);
+  pages.forEach((p) => out.addPage(p));
+  return out.save();
+}
+
+/** نقل صفحة من موضع لموضع. */
+export async function movePage(bytes: Bytes, from: number, to: number): Promise<Bytes> {
+  const doc = await PDFDocument.load(bytes, { ignoreEncryption: true });
+  const order = [...Array(doc.getPageCount()).keys()];
+  const [m] = order.splice(from, 1);
+  order.splice(to, 0, m);
+  return reorderPdf(bytes, order);
+}
+
+/** حذف صفحة واحدة. */
+export async function removePageAt(bytes: Bytes, index: number): Promise<Bytes> {
+  const doc = await PDFDocument.load(bytes, { ignoreEncryption: true });
+  const order = [...Array(doc.getPageCount()).keys()].filter((i) => i !== index);
+  if (!order.length) throw new Error('لا يمكن حذف كل الصفحات');
+  return reorderPdf(bytes, order);
+}
+
+/** إدراج صفحة بيضاء فارغة في موضع معيّن. */
+export async function insertBlankPage(bytes: Bytes, index: number): Promise<Bytes> {
+  const src = await PDFDocument.load(bytes, { ignoreEncryption: true });
+  const n = src.getPageCount();
+  const out = await PDFDocument.create();
+  const pages = await out.copyPages(src, [...Array(n).keys()]);
+  const { width, height } = src.getPage(0).getSize();
+  for (let i = 0; i <= n; i++) {
+    if (i === index) out.addPage([width, height]);
+    if (i < n) out.addPage(pages[i]);
+  }
+  return out.save();
+}
