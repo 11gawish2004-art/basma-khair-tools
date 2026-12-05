@@ -118,6 +118,15 @@ export default function DocViewer({ pages, doc }: { pages?: string[]; doc?: Doc 
     const scale = Math.min(4, Math.max(0.6, 1.3 * dpr * (zoom / 100)));
     const id = idsRef.current[idx];
     if (!id) return;
+    const prefetch = async (at: number, s: number) => {
+      for (const n of [at + 1, at - 1]) {
+        const pid = idsRef.current[n];
+        if (!pid) continue;
+        if (cache.current.get(`${pid}@${s.toFixed(2)}`)) continue;
+        try { await getPage(pid, s); } catch { /* ignore */ }
+        if (!alive) return;
+      }
+    };
     const cached = cache.current.get(`${id}@${scale.toFixed(2)}`);
     if (cached) {
       setMain(cached);
@@ -131,15 +140,6 @@ export default function DocViewer({ pages, doc }: { pages?: string[]; doc?: Doc 
       } catch { /* ignore */ }
       if (alive) void prefetch(idx, scale);
     }, 30);
-    const prefetch = async (at: number, s: number) => {
-      for (const n of [at + 1, at - 1]) {
-        const pid = idsRef.current[n];
-        if (!pid) continue;
-        if (cache.current.get(`${pid}@${s.toFixed(2)}`)) continue;
-        try { await getPage(pid, s); } catch { /* ignore */ }
-        if (!alive) return;
-      }
-    };
     return () => { alive = false; clearTimeout(t); };
   }, [i, zoom, idsKey, dpr, count, getPage]);
 
