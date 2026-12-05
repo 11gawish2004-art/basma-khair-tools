@@ -6,6 +6,9 @@ pdfjs.GlobalWorkerOptions.workerSrc = workerUrl;
 
 export type Bytes = Uint8Array;
 
+/** أرقام عربية-هندية للعرض فقط. */
+export const ar = (v: string | number) => String(v).replace(/[0-9]/g, (d) => '٠١٢٣٤٥٦٧٨٩'[+d]);
+
 export async function readFile(f: File): Promise<Bytes> {
   return new Uint8Array(await f.arrayBuffer());
 }
@@ -285,6 +288,10 @@ export function toBlob(bytes: Bytes): Blob {
 }
 
 export function fmtSize(n: number): string {
+  return ar(fmtSizeRaw(n));
+}
+
+function fmtSizeRaw(n: number): string {
   if (n < 1024) return n + ' بايت';
   if (n < 1024 * 1024) return (n / 1024).toFixed(1) + ' ك.ب';
   return (n / 1024 / 1024).toFixed(2) + ' م.ب';

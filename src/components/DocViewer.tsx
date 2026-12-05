@@ -1,4 +1,5 @@
 import { useEffect, useState } from 'react';
+import { ar } from '../lib/pdf';
 
 /** عارض مستندات: شريط مصغرات + صفحة كبيرة + تنقل وتكبير وتدوير. */
 export default function DocViewer({ pages }: { pages: string[] }) {
@@ -10,7 +11,6 @@ export default function DocViewer({ pages }: { pages: string[] }) {
 
   if (!pages.length) return null;
   const clamp = (n: number) => Math.max(0, Math.min(pages.length - 1, n));
-  const ar = (n: number) => String(n).replace(/\d/g, (d) => '٠١٢٣٤٥٦٧٨٩'[+d]);
 
   return (
     <div className="dv">

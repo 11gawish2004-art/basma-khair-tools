@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState } from 'react';
 import { Card, Field, Note, Steps, Thumb } from './ui';
 import { buildPayload, contrastRatio, decodeQr, overlayLogo, qrToSvg, renderQr, svgToBlob, type QrData, type QrKind } from '../lib/qr';
-import { download } from '../lib/pdf';
+import { ar, download } from '../lib/pdf';
 
 const KINDS: { id: QrKind; label: string }[] = [
   { id: 'url', label: 'رابط' },
@@ -119,8 +119,8 @@ export default function QrTools({ initialKind, onKindChange }: { initialKind?: s
         </div>
 
         <div className="row" style={{ marginTop: 12 }}>
-          <div style={{ flex: '1 1 150px' }}><Field label={`المقاس: ${size}px`}><input type="range" min={200} max={1400} step={50} value={size} onChange={(e) => setSize(+e.target.value)} /></Field></div>
-          <div style={{ flex: '1 1 120px' }}><Field label={`الهامش: ${margin}`}><input type="range" min={0} max={8} value={margin} onChange={(e) => setMargin(+e.target.value)} /></Field></div>
+          <div style={{ flex: '1 1 150px' }}><Field label={`المقاس: ${ar(size)}px`}><input type="range" min={200} max={1400} step={50} value={size} onChange={(e) => setSize(+e.target.value)} /></Field></div>
+          <div style={{ flex: '1 1 120px' }}><Field label={`الهامش: ${ar(margin)}`}><input type="range" min={0} max={8} value={margin} onChange={(e) => setMargin(+e.target.value)} /></Field></div>
         </div>
         <div className="row">
           <div><Field label="لون الرمز"><input type="color" value={fg} onChange={(e) => setFg(e.target.value)} style={{ width: 52, height: 42, border: 0, background: 'none' }} /></Field></div>
@@ -134,7 +134,7 @@ export default function QrTools({ initialKind, onKindChange }: { initialKind?: s
               }} />
             </Field>
           </div>
-          {logo && <div style={{ flex: '1 1 140px' }}><Field label={`حجم الشعار: ${Math.round(logoRatio * 100)}%`}><input type="range" min={0.1} max={0.25} step={0.01} value={logoRatio} onChange={(e) => setLogoRatio(+e.target.value)} /></Field></div>}
+          {logo && <div style={{ flex: '1 1 140px' }}><Field label={`حجم الشعار: ${ar(Math.round(logoRatio * 100))}٪`}><input type="range" min={0.1} max={0.25} step={0.01} value={logoRatio} onChange={(e) => setLogoRatio(+e.target.value)} /></Field></div>}
         </div>
         {logoFile && (
           <div style={{ marginTop: 10 }}>
@@ -143,7 +143,7 @@ export default function QrTools({ initialKind, onKindChange }: { initialKind?: s
           </div>
         )}
 
-        {ratio < 3 && <Note kind="warn">تباين الألوان ضعيف ({ratio.toFixed(1)}:1) — بعض الكاميرات قد تفشل في قراءة الرمز. الأفضل خلفية فاتحة ورمز غامق.</Note>}
+        {ratio < 3 && <Note kind="warn">تباين الألوان ضعيف ({ar(ratio.toFixed(1))}:١) — بعض الكاميرات قد تفشل في قراءة الرمز. الأفضل خلفية فاتحة ورمز غامق.</Note>}
 
         <div className="row" style={{ marginTop: 10 }}>
           <button className="btn" onClick={downloadPng}>تحميل PNG</button>

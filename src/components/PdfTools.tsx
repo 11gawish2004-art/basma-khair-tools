@@ -3,7 +3,7 @@ import JSZip from 'jszip';
 import { Card, Dropzone, Field, Note, Steps, Thumb, Zoom } from './ui';
 import DocViewer from './DocViewer';
 import {
-  addPageNumbers, addTextLayer, addWatermark, deletePages, download, extractPages, fmtSize, imagesToPdf,
+  addPageNumbers, addTextLayer, addWatermark, deletePages, download, extractPages, fmtSize, imagesToPdf, ar,
   mergePdfs, pageCount, parseRanges, pdfToImages, readFile, renderPageToCanvas, reorderPages, rotatePages,
   setMetadata, stampImage, toBlob, type Bytes,
 } from '../lib/pdf';
@@ -96,7 +96,7 @@ export default function PdfTools({ initialTool, onToolChange }: { initialTool?: 
         const url = c.toDataURL('image/jpeg', 0.7);
         setThumbs((prev) => [...prev, url]);
       }
-      setMsg({ kind: 'ok', text: `تم تحميل «${f.name}» — ${n} صفحة، ${fmtSize(f.size)}` });
+      setMsg({ kind: 'ok', text: `تم تحميل «${f.name}» — ${ar(n)} صفحة، ${fmtSize(f.size)}` });
     } catch {
       setMsg({ kind: 'err', text: 'تعذّر قراءة الملف. تأكد أنه PDF سليم وغير محمي بكلمة مرور.' });
     } finally {
@@ -164,7 +164,7 @@ export default function PdfTools({ initialTool, onToolChange }: { initialTool?: 
             <button className="btn" disabled={busy || mergeList.length < 2} onClick={() => run(async () => {
               const out = await mergePdfs(mergeList.map((m) => m.bytes));
               download(toBlob(out), `مدمج-${mergeList.length}-ملفات.pdf`);
-              setMsg({ kind: 'ok', text: `تم الدمج: ${mergeList.length} ملفات في ملف واحد (${fmtSize(out.length)}).` });
+              setMsg({ kind: 'ok', text: `تم الدمج: ${ar(mergeList.length)} ملفات في ملف واحد (${fmtSize(out.length)}).` });
             })}>{busy ? <span className="spin" /> : '🔗'} دمج وتنزيل</button>
             <button className="btn ghost small" onClick={() => setMergeList([])}>تفريغ القائمة</button>
           </div>
@@ -178,14 +178,14 @@ export default function PdfTools({ initialTool, onToolChange }: { initialTool?: 
             <>
               <div className="row" style={{ marginTop: 10 }}>
                 <span className="pill">📄 {name}</span>
-                <span className="pill">{total} صفحة</span>
+                <span className="pill">{ar(total)} صفحة</span>
                 <span className="pill">{fmtSize(bytes.length)}</span>
               </div>
               {thumbs.length > 0 && (
                 <>
                   <DocViewer pages={thumbs} />
                   <p className="muted" style={{ marginTop: 6 }}>
-                    معاينة {thumbs.length} من {total} صفحة — اختر الصفحة من الشريط الجانبي، وكبّر بالشريط السفلي.
+                    معاينة {ar(thumbs.length)} من {ar(total)} صفحة — اختر الصفحة من الشريط الجانبي، وكبّر بالشريط السفلي.
                   </p>
                 </>
               )}
@@ -197,12 +197,12 @@ export default function PdfTools({ initialTool, onToolChange }: { initialTool?: 
       {bytes && tool === 'split' && (
         <Card title="استخراج صفحات أو تقسيم الملف" hint="اكتب أرقام الصفحات مثل: 1-3, 5, 8-10">
           <Field label="الصفحات المطلوبة"><input type="text" value={range} onChange={(e) => setRange(e.target.value)} placeholder="1-3, 5" /></Field>
-          <p className="muted">المحدد: {selected.length} صفحة من {total}</p>
+          <p className="muted">المحدد: {ar(selected.length)} صفحة من {ar(total)}</p>
           <div className="row" style={{ marginTop: 10 }}>
             <button className="btn" disabled={busy || !selected.length} onClick={() => run(async () => {
               const out = await extractPages(bytes, selected);
               download(toBlob(out), `مستخرج-${baseName(name)}.pdf`);
-              setMsg({ kind: 'ok', text: `تم استخراج ${selected.length} صفحة في ملف جديد.` });
+              setMsg({ kind: 'ok', text: `تم استخراج ${ar(selected.length)} صفحة في ملف جديد.` });
             })}>استخراج في ملف واحد</button>
             <button className="btn ghost" disabled={busy || !selected.length} onClick={() => run(async () => {
               const zip = new JSZip();
@@ -212,7 +212,7 @@ export default function PdfTools({ initialTool, onToolChange }: { initialTool?: 
               }
               const blob = await zip.generateAsync({ type: 'blob' });
               download(blob, `صفحات-${baseName(name)}.zip`);
-              setMsg({ kind: 'ok', text: `تم إنشاء ${selected.length} ملف PDF منفصل داخل ZIP.` });
+              setMsg({ kind: 'ok', text: `تم إنشاء ${ar(selected.length)} ملف PDF منفصل داخل ZIP.` });
             })}>كل صفحة في ملف (ZIP)</button>
           </div>
         </Card>
@@ -221,11 +221,11 @@ export default function PdfTools({ initialTool, onToolChange }: { initialTool?: 
       {bytes && tool === 'delete' && (
         <Card title="حذف صفحات" hint="اكتب أرقام الصفحات التي تريد حذفها.">
           <Field label="الصفحات المحذوفة"><input type="text" value={range} onChange={(e) => setRange(e.target.value)} placeholder="2, 4-6" /></Field>
-          <p className="muted">سيتبقى {Math.max(total - selected.length, 0)} صفحة.</p>
+          <p className="muted">سيتبقى {ar(Math.max(total - selected.length, 0))} صفحة.</p>
           <button className="btn" style={{ marginTop: 10 }} disabled={busy || !selected.length || selected.length >= total} onClick={() => run(async () => {
             const out = await deletePages(bytes, selected);
             download(toBlob(out), `بدون-محذوف-${baseName(name)}.pdf`);
-            setMsg({ kind: 'ok', text: `تم حذف ${selected.length} صفحة.` });
+            setMsg({ kind: 'ok', text: `تم حذف ${ar(selected.length)} صفحة.` });
           })}>حذف الصفحات وتنزيل</button>
         </Card>
       )}
@@ -273,8 +273,8 @@ export default function PdfTools({ initialTool, onToolChange }: { initialTool?: 
         <Card title="علامة مائية" hint="نص شفاف فوق الصفحات. مناسب لعلامة الجمعية على التقارير.">
           <Field label="النص"><input type="text" value={wmText} onChange={(e) => setWmText(e.target.value)} /></Field>
           <div className="row">
-            <div style={{ flex: '1 1 140px' }}><Field label={`الحجم: ${wmSize}`}><input type="range" min={10} max={110} value={wmSize} onChange={(e) => setWmSize(+e.target.value)} /></Field></div>
-            <div style={{ flex: '1 1 140px' }}><Field label={`الشفافية: ${Math.round(wmOpacity * 100)}%`}><input type="range" min={5} max={80} value={Math.round(wmOpacity * 100)} onChange={(e) => setWmOpacity(+e.target.value / 100)} /></Field></div>
+            <div style={{ flex: '1 1 140px' }}><Field label={`الحجم: ${ar(wmSize)}`}><input type="range" min={10} max={110} value={wmSize} onChange={(e) => setWmSize(+e.target.value)} /></Field></div>
+            <div style={{ flex: '1 1 140px' }}><Field label={`الشفافية: ${ar(Math.round(wmOpacity * 100))}٪`}><input type="range" min={5} max={80} value={Math.round(wmOpacity * 100)} onChange={(e) => setWmOpacity(+e.target.value / 100)} /></Field></div>
           </div>
           <div className="row">
             <div style={{ flex: '1 1 120px' }}><Field label="الميل"><select value={wmRotate} onChange={(e) => setWmRotate(+e.target.value)}><option value={0}>بدون</option><option value={45}>45°</option><option value={-45}>-45°</option></select></Field></div>
@@ -374,7 +374,7 @@ export default function PdfTools({ initialTool, onToolChange }: { initialTool?: 
             pages.forEach((p) => zip.file(p.name, p.blob));
             const blob = await zip.generateAsync({ type: 'blob' });
             download(blob, `صور-${baseName(name)}.zip`);
-            setMsg({ kind: 'ok', text: `تم تحويل ${pages.length} صفحة إلى صور داخل ZIP.` });
+            setMsg({ kind: 'ok', text: `تم تحويل ${ar(pages.length)} صفحة إلى صور داخل ZIP.` });
           })}>تحويل وتنزيل ZIP</button>
         </Card>
       )}
@@ -406,7 +406,7 @@ export default function PdfTools({ initialTool, onToolChange }: { initialTool?: 
           <button className="btn" disabled={busy || !imgs.length} onClick={() => run(async () => {
             const out = await imagesToPdf(imgs, { pageSize, margin });
             download(toBlob(out), `صور-${imgs.length}.pdf`);
-            setMsg({ kind: 'ok', text: `تم إنشاء PDF من ${imgs.length} صورة.` });
+            setMsg({ kind: 'ok', text: `تم إنشاء PDF من ${ar(imgs.length)} صورة.` });
           })}>إنشاء PDF وتنزيل</button>
         </Card>
       )}

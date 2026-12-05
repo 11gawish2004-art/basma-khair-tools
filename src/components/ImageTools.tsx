@@ -3,7 +3,7 @@ import JSZip from 'jszip';
 import { Card, Dropzone, Field, Note, Steps, Thumb } from './ui';
 import DocViewer from './DocViewer';
 import { PRESETS, adjustCanvas, compressToTarget, cropCanvas, loadImage, resizeCanvas, toBlob, watermarkCanvas, type Img } from '../lib/images';
-import { download, fmtSize } from '../lib/pdf';
+import { ar, download, fmtSize } from '../lib/pdf';
 
 type Tool = 'resize' | 'crop' | 'compress' | 'convert' | 'watermark' | 'adjust';
 
@@ -128,7 +128,7 @@ export default function ImageTools({ initialTool, onToolChange }: { initialTool?
         results.forEach((r) => zip.file(r.name, r.blob));
         const blob = await zip.generateAsync({ type: 'blob' });
         download(blob, `صور-معالجة-${results.length}.zip`);
-        setMsg({ kind: 'ok', text: `تمت معالجة ${results.length} صورة وتنزيلها في ZIP (${fmtSize(blob.size)}).` });
+        setMsg({ kind: 'ok', text: `تمت معالجة ${ar(results.length)} صورة وتنزيلها في ZIP (${fmtSize(blob.size)}).` });
       }
     } catch (e) {
       setMsg({ kind: 'err', text: 'تعذّرت المعالجة: ' + (e instanceof Error ? e.message : String(e)) });
@@ -158,7 +158,7 @@ export default function ImageTools({ initialTool, onToolChange }: { initialTool?
                   <span className="n">{i + 1}</span>
                   <Thumb file={im.file} className="mini" />
                   <span className="nm">{im.file.name}</span>
-                  <span className="muted">{im.w}×{im.h} · {fmtSize(im.file.size)}</span>
+                  <span className="muted">{ar(im.w)}×{ar(im.h)} · {fmtSize(im.file.size)}</span>
                   <button title="إزالة" onClick={() => setItems((p) => p.filter((x) => x.id !== im.id))}>×</button>
                 </li>
               ))}
@@ -223,7 +223,7 @@ export default function ImageTools({ initialTool, onToolChange }: { initialTool?
 
             {tool === 'compress' && (
               <>
-                <Field label={`الجودة: ${Math.round(quality * 100)}%`}><input type="range" min={0.2} max={0.95} step={0.05} value={quality} onChange={(e) => setQuality(+e.target.value)} /></Field>
+                <Field label={`الجودة: ${ar(Math.round(quality * 100))}٪`}><input type="range" min={0.2} max={0.95} step={0.05} value={quality} onChange={(e) => setQuality(+e.target.value)} /></Field>
                 <Field label="أو حدد حجمًا أقصى (ك.ب) — 0 = بدون حد">
                   <input type="number" min={0} value={targetKB} onChange={(e) => setTargetKB(+e.target.value)} />
                 </Field>
@@ -245,8 +245,8 @@ export default function ImageTools({ initialTool, onToolChange }: { initialTool?
               <>
                 <Field label="النص"><input type="text" value={wmText} onChange={(e) => setWmText(e.target.value)} /></Field>
                 <div className="row">
-                  <div style={{ flex: '1 1 130px' }}><Field label={`الحجم: ${wmSize}%`}><input type="range" min={2} max={30} value={wmSize} onChange={(e) => setWmSize(+e.target.value)} /></Field></div>
-                  <div style={{ flex: '1 1 130px' }}><Field label={`الشفافية: ${Math.round(wmOpacity * 100)}%`}><input type="range" min={10} max={100} value={Math.round(wmOpacity * 100)} onChange={(e) => setWmOpacity(+e.target.value / 100)} /></Field></div>
+                  <div style={{ flex: '1 1 130px' }}><Field label={`الحجم: ${ar(wmSize)}٪`}><input type="range" min={2} max={30} value={wmSize} onChange={(e) => setWmSize(+e.target.value)} /></Field></div>
+                  <div style={{ flex: '1 1 130px' }}><Field label={`الشفافية: ${ar(Math.round(wmOpacity * 100))}٪`}><input type="range" min={10} max={100} value={Math.round(wmOpacity * 100)} onChange={(e) => setWmOpacity(+e.target.value / 100)} /></Field></div>
                   <div><Field label="اللون"><input type="color" value={wmColor} onChange={(e) => setWmColor(e.target.value)} style={{ width: 48, height: 40, border: 0, background: 'none' }} /></Field></div>
                 </div>
                 <Field label="الموضع">
@@ -259,9 +259,9 @@ export default function ImageTools({ initialTool, onToolChange }: { initialTool?
 
             {tool === 'adjust' && (
               <>
-                <Field label={`السطوع: ${brightness}%`}><input type="range" min={40} max={160} value={brightness} onChange={(e) => setBrightness(+e.target.value)} /></Field>
-                <Field label={`التباين: ${contrast}%`}><input type="range" min={40} max={180} value={contrast} onChange={(e) => setContrast(+e.target.value)} /></Field>
-                <Field label={`التشبع: ${saturation}%`}><input type="range" min={0} max={200} value={saturation} onChange={(e) => setSaturation(+e.target.value)} /></Field>
+                <Field label={`السطوع: ${ar(brightness)}٪`}><input type="range" min={40} max={160} value={brightness} onChange={(e) => setBrightness(+e.target.value)} /></Field>
+                <Field label={`التباين: ${ar(contrast)}٪`}><input type="range" min={40} max={180} value={contrast} onChange={(e) => setContrast(+e.target.value)} /></Field>
+                <Field label={`التشبع: ${ar(saturation)}٪`}><input type="range" min={0} max={200} value={saturation} onChange={(e) => setSaturation(+e.target.value)} /></Field>
                 <label className="muted" style={{ display: 'flex', gap: 6, alignItems: 'center' }}>
                   <input type="checkbox" checked={grayscale} onChange={(e) => setGrayscale(e.target.checked)} /> أبيض وأسود
                 </label>
@@ -270,7 +270,7 @@ export default function ImageTools({ initialTool, onToolChange }: { initialTool?
 
             <div className="row" style={{ marginTop: 12 }}>
               <button className="btn" disabled={busy} onClick={runAll}>
-                {busy ? <span className="spin" /> : '⬇'} معالجة {items.length > 1 ? `الـ${items.length} صور` : ''} وتنزيل
+                {busy ? <span className="spin" /> : '⬇'} معالجة {items.length > 1 ? `الـ${ar(items.length)} صور` : ''} وتنزيل
               </button>
             </div>
           </Card>
