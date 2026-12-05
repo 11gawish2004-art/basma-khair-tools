@@ -20,7 +20,10 @@ export default function DocViewer({ pages, doc }: { pages?: string[]; doc?: Doc 
   const [main, setMain] = useState('');
   const [dragFrom, setDragFrom] = useState<number | null>(null);
   const [dragOver, setDragOver] = useState<number | null>(null);
+  const [visibleIds, setVisibleIds] = useState<string[]>([]);
   const cache = useRef<Map<string, string>>(new Map());
+  const railRef = useRef<HTMLDivElement>(null);
+  const thumbsRef = useRef<string[]>([]);
 
   const ids = useMemo(() => (doc ? doc.ids : (pages || []).map((_, k) => `p${k}`)), [doc, pages]);
   const idsKey = ids.join('|');
@@ -45,42 +48,67 @@ export default function DocViewer({ pages, doc }: { pages?: string[]; doc?: Doc 
     return url;
   }, [doc, pageMap]);
 
-  const thumbScale = 0.5 * dpr;
+  const thumbScale = Math.min(0.62, 0.45 * dpr);
 
   // حافظ على الصفحة الحالية داخل الحدود بعد الحذف/الإضافة
   useEffect(() => {
     setI((v) => Math.min(v, Math.max(0, count - 1)));
   }, [count]);
 
-  // مصغرات: تُرسم بالتوازي وتُحدَّث الواجهة مرة واحدة لكل إطار، والمصغرة المحفوظة لا تُعاد
+  // مصغرات: تُرسم عند ظهورها في الشريط فقط (تحميل كسول) — فتح ملف ٤٠ صفحة يبقى سريع
+  useEffect(() => {
+    thumbsRef.current = idsRef.current.map((id) => cache.current.get(`${id}@${thumbScale.toFixed(2)}`) || '');
+    setThumbs(thumbsRef.current.slice());
+  }, [idsKey, thumbScale]);
+
+  useEffect(() => {
+    const root = railRef.current;
+    if (!root) return;
+    const obs = new IntersectionObserver((entries) => {
+      setVisibleIds((prev) => {
+        const set = new Set(prev);
+        let changed = false;
+        for (const e of entries) {
+          const id = (e.target as HTMLElement).dataset.id;
+          if (id && e.isIntersecting && !set.has(id)) { set.add(id); changed = true; }
+        }
+        return changed ? [...set] : prev;
+      });
+    }, { root, rootMargin: '500px 0px' });
+    root.querySelectorAll('[data-id]').forEach((el) => obs.observe(el));
+    return () => obs.disconnect();
+  }, [idsKey]);
+
   useEffect(() => {
     let alive = true;
     const list = idsRef.current;
-    const out = list.map((id) => cache.current.get(`${id}@${thumbScale.toFixed(2)}`) || '');
-    setThumbs(out.slice());
+    const want = new Set<string>(visibleIds);
+    const cur = list[Math.min(i, list.length - 1)];
+    if (cur) {
+      want.add(cur);
+      const k = list.indexOf(cur);
+      if (list[k - 1]) want.add(list[k - 1]);
+      if (list[k + 1]) want.add(list[k + 1]);
+    }
+    const jobs = [...want].filter((id) => {
+      const k = list.indexOf(id);
+      return k >= 0 && !thumbsRef.current[k];
+    });
+    if (!jobs.length) return;
     let next = 0;
-    let queued = false;
-    const flush = () => {
-      if (queued) return;
-      queued = true;
-      requestAnimationFrame(() => {
-        queued = false;
-        if (alive) setThumbs(out.slice());
-      });
-    };
     const worker = async () => {
-      while (alive) {
-        const k = next++;
-        if (k >= list.length) return;
-        if (out[k]) continue;
-        try { out[k] = await getPage(list[k], thumbScale); } catch { out[k] = ''; }
-        if (!alive) return;
-        flush();
+      while (alive && next < jobs.length) {
+        const id = jobs[next++];
+        try {
+          const url = await getPage(id, thumbScale);
+          const k = list.indexOf(id);
+          if (k >= 0 && alive) { thumbsRef.current[k] = url; setThumbs(thumbsRef.current.slice()); }
+        } catch { /* ignore */ }
       }
     };
-    for (let w = 0; w < Math.min(THUMB_CONCURRENCY, list.length); w++) void worker();
+    for (let w = 0; w < 2; w++) void worker();
     return () => { alive = false; };
-  }, [idsKey, thumbScale, getPage]);
+  }, [visibleIds, idsKey, thumbScale, i, getPage]);
 
   // الصفحة الكبيرة بدقة تناسب التكبير + تحضير الصفحتين المجاورتين مسبقًا
   useEffect(() => {
@@ -149,10 +177,11 @@ export default function DocViewer({ pages, doc }: { pages?: string[]; doc?: Doc 
         </div>
       </div>
 
-      <div className="dv-rail">
+      <div className="dv-rail" ref={railRef}>
         {thumbs.map((p, k) => (
           <button
             key={ids[k]}
+            data-id={ids[k]}
             className={'dv-thumb' + (k === i ? ' on' : '') + (dragOver === k && dragFrom !== null && dragFrom !== k ? ' drop' : '')}
             onClick={() => setI(k)}
             title={`صفحة ${k + 1}`}

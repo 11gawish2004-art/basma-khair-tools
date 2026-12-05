@@ -89,8 +89,8 @@ export default function PdfTools({ initialTool, onToolChange }: { initialTool?: 
     setBusy(true);
     try {
       const b = await readFile(f);
-      const n = await pageCount(b);
       const its = await itemsFromPdf(b);
+      const n = its.length;
       itemsRef.current = its;
       setItems(its);
       setBytes(b); setName(f.name); setTotal(n); setRange(n ? '1' : ''); setOrder(Array.from({ length: n }, (_, i) => i + 1));
