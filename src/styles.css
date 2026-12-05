@@ -117,7 +117,7 @@ footer{border-top:1px solid var(--line);padding:18px 0 30px;color:var(--muted);f
 .dvb{border:0;background:transparent;cursor:pointer;font-size:15px;padding:2px 7px;border-radius:8px;color:var(--green-800);font-weight:800}
 .dvb:hover{background:var(--green-50)}
 .dvb:disabled{opacity:.35;cursor:default}
-.dvn{font-size:12px;font-weight:800;color:#3c4a43;min-width:44px;text-align:center}
+.dvn{font-size:12px;font-weight:800;color:#3c4a43;min-width:52px;text-align:center;white-space:nowrap}
 .dvsep{width:1px;height:16px;background:var(--line);margin:0 4px}
 .dv-rail{width:104px;overflow-y:auto;display:flex;flex-direction:column;gap:8px;padding:2px}
 .dv-thumb{position:relative;border:2px solid transparent;border-radius:8px;background:#fff;padding:0;cursor:pointer;overflow:hidden}
